@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Parqueadero Automatizado</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2;
+      --accent-1:#6b21a8; /* purple-700 */
+      --accent-2:#a78bfa; /* purple-300 */
+      --accent-3:#efe6ff; /* light */
+      --success:#16a34a; --danger:#dc2626; --warn:#d97706;
+      --glass: rgba(255,255,255,0.03);
+    }
+    html,body{height:100%}
+    body{
+      margin:0; font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,#0b1020 0%, #071020 100%); color:#e6eef8;
+      -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+      padding:20px;
+    }
+    .container{max-width:1200px;margin:0 auto}
+    header h1{margin:0;font-size:28px}
+    header p{margin:6px 0 0;color:var(--muted);font-size:14px}
+    .grid{display:grid;gap:20px}
+    .cols-3{grid-template-columns: 2fr 1fr}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border:1px solid rgba(255,255,255,0.03); border-radius:12px; padding:16px; box-shadow: 0 6px 18px rgba(2,6,23,0.6);}
+    .card h3{margin:0 0 8px;font-size:16px}
+    .zone-labels{display:flex;justify-content:space-between;margin-bottom:12px}
+    .zone{ text-align:center }
+    .grid-spaces{display:grid;grid-template-columns: repeat(12,1fr); gap:8px}
+    .space{
+      aspect-ratio:1/1;border-radius:8px;display:flex;align-items:center;justify-content:center;
+      font-weight:700;color:white;cursor:pointer;transition:transform .12s,opacity .12s;
+      user-select:none;
+    }
+    .space:hover{transform:translateY(-4px)}
+    .bg-available{background:linear-gradient(180deg,var(--accent-2),var(--accent-1))}
+    .bg-occupied{background:linear-gradient(180deg,#ef4444,#dc2626)}
+    .bg-maintenance{background:linear-gradient(180deg,#6b7280,#374151)}
+    .bg-reserved{background:linear-gradient(180deg,#f59e0b,#d97706)}
+    .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+    .legend b{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px}
+    .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    input[type="text"]{padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    button{background:var(--accent-1);color:white;padding:8px 12px;border-radius:8px;border:none;cursor:pointer}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+    .small-btn{padding:6px 8px;font-size:13px;border-radius:6px}
+    table{width:100%;border-collapse:collapse;color:inherit}
+    th,td{padding:8px;color:var(--muted);font-size:13px;text-align:left}
+    thead th{color:var(--accent-3);font-weight:600}
+    tbody tr:nth-child(odd){background:rgba(255,255,255,0.01)}
+    .badge{display:inline-block;padding:6px 8px;border-radius:999px;font-size:12px}
+    .badge.parked{background:rgba(99,102,241,0.12);color:var(--accent-2)}
+    .badge.exited{background:rgba(6,95,70,0.12);color:var(--success)}
+    .stats .big{font-size:26px;font-weight:700;color:var(--accent-2)}
+    .progress{height:12px;background:rgba(255,255,255,0.04);border-radius:999px;overflow:hidden}
+    .progress > span{display:block;height:100%;background:linear-gradient(90deg,var(--accent-2),var(--accent-1))}
+    .alerts .alert{padding:10px;border-radius:8px}
+    .alert.warn{background:rgba(245,158,11,0.08);color:var(--warn)}
+    .alert.info{background:rgba(59,130,246,0.06);color:#60a5fa}
+    /* modal */
+    .modal-back{position:fixed;inset:0;background:rgba(2,6,23,0.6);display:flex;align-items:center;justify-content:center;z-index:40}
+    .modal{background:linear-gradient(180deg,#071022,#081026);padding:20px;border-radius:12px;width:100%;max-width:420px;border:1px solid rgba(255,255,255,0.04)}
+    /* responsive */
+    @media (max-width:900px){
+      .cols-3{grid-template-columns: 1fr}
+      .grid-spaces{grid-template-columns: repeat(6,1fr)}
+    }
+    @media (max-width:520px){
+      .grid-spaces{grid-template-columns: repeat(4,1fr)}
+      header h1{font-size:20px}
+    }
+    /* tooltip */
+    .tooltip{position:absolute;transform:translate(-50%,-8px);bottom:100%;left:50%;background:#041226;padding:6px 8px;border-radius:6px;font-size:12px;color:var(--muted);white-space:nowrap;display:none}
+    .space-wrap{position:relative}
+    .space-wrap:hover .tooltip{display:block}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header style="margin-bottom:18px">
+      <h1>Parqueadero Automatizado</h1>
+      <p>Interfaz interactiva — tonos morados · guarda datos en tu navegador</p>
+      <div style="margin-top:8px;color:var(--muted);font-size:13px">Última actualización: <span id="lastUpdated">-</span></div>
+    </header>
+
+    <main class="grid cols-3">
+      <!-- Left: visualization + management -->
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <!-- Visualization card -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <h3>Visualización del Parqueadero</h3>
+              <div style="color:var(--muted);font-size:13px">Vista en tiempo real de los espacios</div>
+            </div>
+            <div style="font-size:13px;color:var(--muted)">Espacios totales: <span id="totalSpaces">-</span></div>
+          </div>
+
+          <div style="margin-top:14px">
+            <div class="zone-labels">
+              <div class="zone"><strong>Zona A</strong><div style="color:var(--muted);font-size:13px">12 spaces</div></div>
+              <div class="zone"><strong>Zona B</strong><div style="color:var(--muted);font-size:13px">12 spaces</div></div>
+              <div class="zone"><strong>Zona C</strong><div style="color:var(--muted);font-size:13px">12 spaces</div></div>
+            </div>
+
+            <div id="parkingGrid" class="grid-spaces" style="position:relative"></div>
+
+            <div class="legend">
+              <div style="display:flex;align-items:center"><b style="background:linear-gradient(180deg,var(--accent-2),var(--accent-1))"></b><span style="color:var(--muted)">Disponible</span></div>
+              <div style="display:flex;align-items:center"><b style="background:linear-gradient(180deg,#ef4444,#dc2626)"></b><span style="color:var(--muted)">Ocupado</span></div>
+              <div style="display:flex;align-items:center"><b style="background:linear-gradient(180deg,#f59e0b,#d97706)"></b><span style="color:var(--muted)">Reservado</span></div>
+              <div style="display:flex;align-items:center"><b style="background:linear-gradient(180deg,#6b7280,#374151)"></b><span style="color:var(--muted)">Mantenimiento</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vehicle management card -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <h3>Gestión de Vehículos</h3>
+              <div style="color:var(--muted);font-size:13px">Registrar entradas y procesar salidas</div>
+            </div>
+            <div style="color:var(--muted);font-size:13px">Vehículos: <span id="vehicleCount">-</span></div>
+          </div>
+
+          <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <!-- Entry -->
+            <div>
+              <h4 style="margin:0 0 8px">Entrada de vehículo</h4>
+              <div style="display:flex;gap:8px">
+                <input id="licenseInput" type="text" placeholder="ABC123" maxlength="7" />
+                <button id="btnEntry">Registrar</button>
+              </div>
+              <div style="color:var(--muted);font-size:13px;margin-top:8px">Ingresa la placa y registra la entrada</div>
+            </div>
+
+            <!-- Exit -->
+            <div>
+              <h4 style="margin:0 0 8px">Salida de vehículo</h4>
+              <div id="vehicleButtons" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+              <div style="color:var(--muted);font-size:13px;margin-top:8px">Selecciona un vehículo estacionado</div>
+            </div>
+          </div>
+
+          <!-- Log -->
+          <div style="margin-top:14px">
+            <h4 style="margin-bottom:6px">Registro de Vehículos</h4>
+            <div style="overflow:auto;max-height:260px;border-radius:8px">
+              <table>
+                <thead>
+                  <tr><th>Placa</th><th>Entrada</th><th>Salida</th><th>Espacio</th><th>Tarifa</th><th>Estado</th></tr>
+                </thead>
+                <tbody id="vehicleLog">
+                  <!-- rows -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: statistics -->
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card stats">
+          <h3>Ocupación</h3>
+          <div style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between">
+              <span style="color:var(--muted)">Espacios ocupados</span>
+              <span style="font-weight:700" id="occupiedCount">-</span>
+            </div>
+            <div style="margin-top:8px" class="progress"><span id="progressBar" style="width:0%"></span></div>
+            <div style="text-align:center;margin-top:10px;font-size:20px" class="big" id="occupiedPercent">-</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Ingresos</h3>
+          <div style="text-align:center;margin-top:12px">
+            <div class="big" id="revenue">$0.00</div>
+            <div style="color:var(--muted);font-size:13px;margin-top:6px">Ingresos totales registrados</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Estado del sistema</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Sistema</span><span class="badge" style="background:rgba(167,139,250,0.08);color:var(--accent-2)">Operativo</span></div>
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Cámaras</span><span class="badge">Online</span></div>
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Barreras</span><span class="badge">Online</span></div>
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Base de datos</span><span class="badge">Local</span></div>
+          </div>
+        </div>
+
+        <div class="card alerts">
+          <h3>Alertas</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+            <div id="alertContainer"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal -->
+  <div id="modalWrap" style="display:none" class="modal-back">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <h3 id="modalTitle">Confirmar Salida</h3>
+          <div style="color:var(--muted);font-size:13px" id="modalSubtitle">Procesar salida y calcular tarifa</div>
+        </div>
+        <div style="font-size:20px;color:var(--muted);">💜</div>
+      </div>
+
+      <div style="text-align:center;margin:16px 0">
+        <div style="font-size:14px;color:var(--muted)">Tarifa estimada</div>
+        <div style="font-size:26px;font-weight:700;color:var(--accent-2);margin-top:6px" id="modalFee">$0.00</div>
+        <div style="color:var(--muted);font-size:13px;margin-top:6px" id="modalHours">Basado en 0 horas</div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="secondary" id="btnCancel">Cancelar</button>
+        <button id="btnConfirm">Confirmar salida</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /********** Parking Automation (Vanilla JS) **********/
+    // Config
+    const HOURLY_RATE = 2.5;
+    const STORAGE_KEY = 'parqueadero_data_v1';
+
+    // State
+    let spaces = [];
+    let vehicles = [];
+    let exitVehicleId = null;
+    let exitFee = 0;
+
+    // Helpers
+    function uid(prefix='') { return prefix + Math.random().toString(36).slice(2,9).toUpperCase(); }
+    function nowIso() { return new Date().toISOString(); }
+    function formatTime(dstr){
+      if(!dstr) return '-';
+      const d = new Date(dstr);
+      return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) + ' · ' + d.toLocaleDateString();
+    }
+    function calcFee(entryIso){
+      const entry = new Date(entryIso).getTime();
+      const hours = Math.ceil((Date.now() - entry) / (1000*60*60)) || 1;
+      return { fee: +(hours * HOURLY_RATE).toFixed(2), hours };
+    }
+
+    // Generate initial data (only if no saved data)
+    function generateInitial(){
+      const zones = ['A','B','C'];
+      const arr = [];
+      zones.forEach(zone=>{
+        for(let i=1;i<=12;i++){
+          const id = zone + String(i).padStart(2,'0');
+          const r = Math.random();
+          const status = r > 0.7 ? 'maintenance' : (r > 0.3 ? 'occupied' : 'available');
+          arr.push({ id, zone, status, vehicleId: null });
+        }
+      });
+      // Create some vehicles and assign to first occupied slots
+      const samplePlates = ['ABC123','XYZ789','DEF456','GHI012','JKL345'];
+      const vehs = samplePlates.map((p,i) => {
+        const entry = new Date(Date.now() - i * 3600 * 1000).toISOString();
+        return { id: 'V' + (i+1), licensePlate: p, entryTime: entry, exitTime: null, spaceId: null, fee: null };
+      });
+      // assign to some occupied spaces
+      const occupiedSpaces = arr.filter(s => s.status === 'occupied');
+      for(let i=0;i<Math.min(occupiedSpaces.length, vehs.length); i++){
+        occupiedSpaces[i].vehicleId = vehs[i].id;
+        vehs[i].spaceId = occupiedSpaces[i].id;
+      }
+      return { arr, vehs };
+    }
+
+    // Persist / load
+    function saveToStorage(){
+      const payload = { spaces, vehicles, lastUpdated: nowIso() };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      setLastUpdatedDisplay();
+    }
+    function loadFromStorage(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return false;
+      try{
+        const parsed = JSON.parse(raw);
+        spaces = parsed.spaces || [];
+        vehicles = parsed.vehicles || [];
+        return true;
+      }catch(e){ console.warn('parse error',e); return false; }
+    }
+    function clearStorage(){
+      localStorage.removeItem(STORAGE_KEY);
+    }
+
+    // UI references
+    const parkingGrid = document.getElementById('parkingGrid');
+    const totalSpacesEl = document.getElementById('totalSpaces');
+    const vehicleCountEl = document.getElementById('vehicleCount');
+    const vehicleLog = document.getElementById('vehicleLog');
+    const vehicleButtons = document.getElementById('vehicleButtons');
+    const occupiedCountEl = document.getElementById('occupiedCount');
+    const progressBar = document.getElementById('progressBar');
+    const occupiedPercent = document.getElementById('occupiedPercent');
+    const revenueEl = document.getElementById('revenue');
+    const alertContainer = document.getElementById('alertContainer');
+    const lastUpdatedEl = document.getElementById('lastUpdated');
+
+    // Modal refs
+    const modalWrap = document.getElementById('modalWrap');
+    const modalFee = document.getElementById('modalFee');
+    const modalHours = document.getElementById('modalHours');
+    const btnConfirm = document.getElementById('btnConfirm');
+    const btnCancel = document.getElementById('btnCancel');
+
+    // Initialize app
+    function init(){
+      const loaded = loadFromStorage();
+      if(!loaded){
+        const initial = generateInitial();
+        spaces = initial.arr;
+        vehicles = initial.vehs;
+        saveToStorage();
+      }
+      renderAll();
+    }
+
+    // Rendering
+    function renderAll(){
+      renderGrid();
+      renderVehicleLog();
+      renderVehicleButtons();
+      renderStats();
+      renderAlerts();
+      setLastUpdatedDisplay();
+    }
+
+    function renderGrid(){
+      parkingGrid.innerHTML = '';
+      spaces.forEach(space=>{
+        const w = document.createElement('div');
+        w.className = 'space-wrap';
+        const s = document.createElement('div');
+        s.className = 'space ' + (space.status === 'available' ? 'bg-available' : space.status === 'occupied' ? 'bg-occupied' : space.status === 'maintenance' ? 'bg-maintenance' : 'bg-reserved');
+        s.textContent = space.status === 'occupied' ? '🚗' : space.id;
+        s.title = `${space.id} - ${space.status}`;
+        // tooltip
+        const t = document.createElement('div');
+        t.className = 'tooltip';
+        t.innerHTML = `Espacio: ${space.id} • ${capitalize(space.status)}<br>${space.vehicleId ? 'Veh: ' + (vehicles.find(v=>v.id===space.vehicleId)?.licensePlate || '-') : ''}`;
+        w.appendChild(s);
+        w.appendChild(t);
+        // click to toggle reserved/maintenance (owner actions)
+        s.addEventListener('click', (e)=>{
+          // simple cycle: available -> reserved -> maintenance -> available
+          if(space.status === 'available') space.status = 'reserved';
+          else if(space.status === 'reserved') space.status = 'maintenance';
+          else space.status = 'available';
+          saveToStorage();
+          renderAll();
+        });
+        parkingGrid.appendChild(w);
+      });
+      totalSpacesEl.textContent = String(spaces.length);
+    }
+
+    function renderVehicleButtons(){
+      vehicleButtons.innerHTML = '';
+      const parked = vehicles.filter(v => !v.exitTime && v.spaceId);
+      if(parked.length === 0){
+        vehicleButtons.innerHTML = '<div style="color:var(--muted);font-size:13px">No hay vehículos estacionados</div>';
+        return;
+      }
+      parked.forEach(v=>{
+        const btn = document.createElement('button');
+        btn.className = 'small-btn secondary';
+        btn.textContent = v.licensePlate;
+        btn.addEventListener('click', ()=> triggerExit(v.id));
+        vehicleButtons.appendChild(btn);
+      });
+    }
+
+    function renderVehicleLog(){
+      vehicleLog.innerHTML = '';
+      // sort by entry desc
+      const sorted = vehicles.slice().sort((a,b) => new Date(b.entryTime) - new Date(a.entryTime));
+      sorted.forEach(v=>{
+        const tr = document.createElement('tr');
+        const tdPlate = document.createElement('td'); tdPlate.innerHTML = '<strong style="color:var(--accent-2)">'+v.licensePlate+'</strong>';
+        const tdEntry = document.createElement('td'); tdEntry.textContent = formatTime(v.entryTime);
+        const tdExit = document.createElement('td'); tdExit.textContent = v.exitTime ? formatTime(v.exitTime) : '-';
+        const tdSpace = document.createElement('td'); tdSpace.textContent = v.spaceId || '-';
+        const tdFee = document.createElement('td'); tdFee.textContent = v.fee ? '$' + v.fee.toFixed(2) : '-';
+        const tdStatus = document.createElement('td');
+        const span = document.createElement('span');
+        span.className = 'badge ' + (v.exitTime ? 'exited' : 'parked');
+        span.textContent = v.exitTime ? 'Salida' : 'Estacionado';
+        tdStatus.appendChild(span);
+
+        tr.appendChild(tdPlate);
+        tr.appendChild(tdEntry);
+        tr.appendChild(tdExit);
+        tr.appendChild(tdSpace);
+        tr.appendChild(tdFee);
+        tr.appendChild(tdStatus);
+        vehicleLog.appendChild(tr);
+      });
+      vehicleCountEl.textContent = String(vehicles.length);
+    }
+
+    function renderStats(){
+      const occupied = spaces.filter(s => s.status === 'occupied').length;
+      const total = spaces.length || 1;
+      const revenue = vehicles.filter(v => v.fee).reduce((s,v)=> s + (v.fee || 0), 0);
+      occupiedCountEl.textContent = `${occupied}/${total}`;
+      const percent = Math.round((occupied/total)*100);
+      progressBar.style.width = percent + '%';
+      occupiedPercent.textContent = percent + '%';
+      revenueEl.textContent = '$' + revenue.toFixed(2);
+    }
+
+    function renderAlerts(){
+      alertContainer.innerHTML = '';
+      const mCount = spaces.filter(s => s.status === 'maintenance').length;
+      const rCount = spaces.filter(s => s.status === 'reserved').length;
+      const availableCount = spaces.filter(s => s.status === 'available').length;
+
+      if(mCount > 0){
+        const d = document.createElement('div'); d.className = 'alert warn'; d.textContent = `${mCount} espacios requieren mantenimiento`;
+        alertContainer.appendChild(d);
+      }
+      if(rCount > 0){
+        const d = document.createElement('div'); d.className = 'alert info'; d.textContent = `${rCount} espacios reservados`;
+        alertContainer.appendChild(d);
+      }
+      if(availableCount === 0){
+        const d = document.createElement('div'); d.className = 'alert warn'; d.textContent = 'Parqueadero lleno — No hay espacios disponibles';
+        alertContainer.appendChild(d);
+      }
+      if(availableCount > 0){
+        const d = document.createElement('div'); d.className = 'alert'; d.innerHTML = `<span style="color:var(--muted)">${availableCount} espacios disponibles</span>`;
+        alertContainer.appendChild(d);
+      }
+    }
+
+    function setLastUpdatedDisplay(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw){ lastUpdatedEl.textContent = '-'; return; }
+      try{
+        const parsed = JSON.parse(raw);
+        lastUpdatedEl.textContent = new Date(parsed.lastUpdated || Date.now()).toLocaleString();
+      }catch(e){ lastUpdatedEl.textContent = '-'; }
+    }
+
+    // Interactions
+    document.getElementById('btnEntry').addEventListener('click', ()=>{
+      const input = document.getElementById('licenseInput');
+      const plate = input.value.trim().toUpperCase();
+      if(!plate) return alert('Ingrese la placa del vehículo');
+      // find available space
+      const available = spaces.find(s => s.status === 'available' && !s.vehicleId);
+      if(!available){ return alert('No hay espacios disponibles'); }
+      const newId = 'V' + (vehicles.length + 1);
+      const entryTime = nowIso();
+      const newV = { id: newId, licensePlate: plate, entryTime, exitTime: null, spaceId: available.id, fee: null };
+      vehicles.push(newV);
+      // update space
+      available.status = 'occupied';
+      available.vehicleId = newId;
+      input.value = '';
+      saveToStorage();
+      renderAll();
+    });
+
+    function triggerExit(vehicleId){
+      const vehicle = vehicles.find(v => v.id === vehicleId);
+      if(!vehicle) return;
+      const c = calcFee(vehicle.entryTime);
+      exitVehicleId = vehicleId;
+      exitFee = c.fee;
+      modalFee.textContent = '$' + c.fee.toFixed(2);
+      modalHours.textContent = 'Basado en ' + c.hours + ' hora(s)';
+      modalWrap.style.display = 'flex';
+    }
+
+    btnCancel.addEventListener('click', ()=> {
+      exitVehicleId = null; exitFee = 0;
+      modalWrap.style.display = 'none';
+    });
+
+    btnConfirm.addEventListener('click', ()=>{
+      if(!exitVehicleId) return;
+      // update vehicle
+      vehicles = vehicles.map(v => v.id === exitVehicleId ? {...v, exitTime: nowIso(), fee: exitFee} : v);
+      // free space
+      spaces = spaces.map(s => s.vehicleId === exitVehicleId ? {...s, status: 'available', vehicleId: null} : s);
+      exitVehicleId = null; exitFee = 0;
+      modalWrap.style.display = 'none';
+      saveToStorage();
+      renderAll();
+    });
+
+    // small helper
+    function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    // allow pressing Enter in input
+    document.getElementById('licenseInput').addEventListener('keyup', (e)=>{
+      if(e.key === 'Enter') document.getElementById('btnEntry').click();
+    });
+
+    // init
+    init();
+
+    // expose for debugging (optional)
+    window.parqueadero = {
+      spaces, vehicles, save: saveToStorage, clear: clearStorage, reload: ()=>{ loadFromStorage(); renderAll(); }
+    };
+  </script>
+</body>
+</html>
